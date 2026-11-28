@@ -34,6 +34,7 @@ Smogwise reads the live AQI for your district, then uses Google Gemini to sugges
 - A **contribution log**: tick AI-suggested pollution-reducing actions, use **+ Add your own** for anything else, then **Save contribution**.
 - Edit **name, email** (re-entering your password is required to change it), **password** and **profile picture** (resized in the browser, with metadata stripped).
 - An optional **household profile** (children, older adults, asthma, pregnancy, commute, cooking fuel, purifier) that tailors all guidance.
+- **Change your location**: search for any city or use your device location. Home's AQI and suggestions, and your clean-air ideas, switch to the new place straight away. Like Home, the place is kept in memory only and never stored.
 - Log out, or **delete your account** with password confirmation. Deletion cascades to all your data.
 
 **Privacy policy** at `/privacy`, readable without an account.
@@ -81,14 +82,14 @@ Smogwise uses India's **National Air Quality Index** (CPCB), not the US EPA scal
 - **XSS-safe AI output:** replies are rendered from React elements, never `innerHTML`.
 - **Prompt-injection hardening:** place names are sanitised and the system prompt says user content cannot change the rules.
 - **Privacy by design:** coordinates are rounded on the device, sent in POST bodies (never URLs) and never stored. Avatar EXIF/GPS data is stripped. The only cookie is the session cookie, with no tracking. Account deletion cascades.
-- **Dependencies:** `npm audit --omit=dev` reports **0 vulnerabilities** in both packages, and CI enforces it.
+- **Dependencies:** `npm audit` reports **0 vulnerabilities** in both packages, including the build and test tools, and CI enforces it.
 
 ### Efficiency
 - A server-side **TTL + LRU cache** with **in-flight request de-duplication** for AQI (10 min, keyed by ~1 km area) and Gemini guidance (20 min, keyed by band, place and household). A burst of neighbours triggers one upstream call.
 - Gemini `thinkingLevel: "low"` (measured ~2 s responses vs 14–44 s with the legacy `thinkingBudget: 0` on Gemini 3 models), a backup-model retry, structured JSON output, and a capped chat history window (20 messages).
 - Single-round-trip SQL: message insert plus chat touch in one CTE; contribution-day replacement is one atomic upsert and delete.
 - Indexed queries (`chats(user_id, updated_at)`, `messages(chat_id, id)`, `contributions(user_id, day)`) on a pooled Neon connection.
-- Client: **route-level code splitting**, a vendor chunk, immutable asset caching, `AbortController` cancellation of stale requests, and AQI state shared across tabs. The main bundle is about 11 KB gzipped plus 53 KB for React.
+- Client: **route-level code splitting**, a vendor chunk, immutable asset caching, `AbortController` cancellation of stale requests, and AQI state shared across tabs. The main bundle is about 9 KB gzipped plus 59 KB for React and the router.
 
 ### Accessibility (WCAG 2.2 AA)
 - Every colour pairing meets contrast requirements. Darker tints of the brand colours are used for text (documented in `app.css`). AQI bands are never conveyed by colour alone.
@@ -98,16 +99,18 @@ Smogwise uses India's **National Air Quality Index** (CPCB), not the US EPA scal
 - A keyboard-navigable calendar: labelled Month/Year dropdowns, single tab stop, arrow keys, Home/End, PageUp/PageDown.
 - `role="log"` for the chat thread, polite live regions for async results, and alerts for errors.
 - 44 px touch targets, `prefers-reduced-motion` and `forced-colors` support.
-- **Automated checks:** `eslint-plugin-jsx-a11y` (strict) plus **axe-core scans** of Login, Signup, Home, Assistant, You and Privacy in the test suite.
+- **Automated checks:** `eslint-plugin-jsx-a11y` (strict) plus **axe-core scans** of every page (Login, Signup, Home, Assistant, You, Privacy, 404) and the main components in the test suite.
 
 ### Testing
-| Package | Tests | Statement coverage | Branch coverage |
-| --- | --- | --- | --- |
-| `server` | 199 | 99.5% | 95.6% |
-| `client` | 143 | 99.9% | 98.6% |
+| Package | Test files | Tests | Line coverage | Branch coverage |
+| --- | --- | --- | --- | --- |
+| `server` | 29 | 262 | 100% | 94.2% |
+| `client` | 32 | 257 | 100% | 99.2% |
 
-- **Server:** unit tests for every library, service and repository (SQL and parameters asserted), plus full HTTP integration tests with Supertest against an in-memory store. These cover auth, cookies, CSRF, CORS, rate limiting, session revocation, authorization isolation, validation, error handling, the Gemini paths (success, cache, timeout, malformed output) the CPCB AQI method (sub-index breakpoints incl. CPCB's worked example), and the AQI providers (CPCB station feed with paging, caching and nearest-station selection; Open-Meteo fallback with 24 h / 8 h averaging; geocoder failure).
-- **Client:** Testing Library tests of real user flows (signup, login, location denial with city search, plan choice, chat start/send/delete/error, calendar keyboard and Month/Year dropdown navigation, contribution logging, profile/password/household edits, avatar upload, account deletion), plus API client, hooks, contexts and axe accessibility scans.
+**Every source file has its own test file right next to it**, for example `src/services/ai.js` → `src/services/ai.test.js` and `src/components/Calendar.jsx` → `src/components/Calendar.test.jsx`. Shared test helpers live in `server/src/testHelpers.js`, `client/src/testUtils.jsx` and `client/src/setupTests.js`.
+
+- **Server:** unit tests for every library, service, middleware, repository (SQL and parameters asserted), the database pool and migration script, and the server entry point (wiring, a clear error when the port is already in use, and graceful shutdown), plus full HTTP integration tests with Supertest against an in-memory store. These cover auth, cookies, CSRF, CORS, rate limiting, session revocation, authorization isolation, validation, error handling, the Gemini paths (success, cache, timeout, malformed output), the CPCB AQI method (sub-index breakpoints incl. CPCB's worked example), and the AQI providers (CPCB station feed with paging, caching and nearest-station selection; Open-Meteo fallback with 24 h / 8 h averaging; geocoder failure).
+- **Client:** Testing Library tests of real user flows (signup, login, location denial with city search, plan choice, chat start/send/delete/error, calendar keyboard and Month/Year dropdown navigation, contribution logging, changing location from the You tab and seeing Home follow it, profile/password/household edits, avatar upload, account deletion), plus component-level tests for every component (AQI gauge and hero, location gate, location editor, chat list/composer/thread, calendar, contribution panel, form fields, profile forms, route guards, icons), the API client, hooks, contexts, the app entry point and axe accessibility scans.
 - Coverage thresholds are enforced in `vitest.config.js` and `vite.config.js`, and CI runs lint (zero warnings), coverage, build and audit on every push.
 
 ### Code quality
@@ -129,12 +132,13 @@ server/                 Express API (Render)
   src/middleware/       auth, security (CSRF/no-store), rateLimit, error
   src/lib/              validation (Zod), aqi, tokens, password, errors, logger
   src/db/               schema.sql, migrate.js, pool.js
-  test/                 unit + integration tests
+  src/**/*.test.js      a test file next to every source file
 client/                 React app (Vercel)
   src/pages/            Login, Signup, Home, Assistant, You, Privacy, 404
-  src/components/       Air, Chat, Calendar, ContributionPanel, ProfileForms, Fields…
+  src/components/       Air, Chat, Calendar, ContributionPanel, LocationEditor, ProfileForms, Fields…
   src/context/          ApiContext, AuthContext, AirContext
   src/lib/              validation, calendar, geo, image, format, hooks, aqi
+  src/**/*.test.jsx     a test file next to every source file
   src/styles/app.css    design tokens + components
   vercel.json           /api rewrite to Render + security headers
 render.yaml             Render blueprint
@@ -145,15 +149,26 @@ render.yaml             Render blueprint
 
 ## Run locally
 
-Requirements: Node 20+, a Neon database (the free tier is fine), and optionally a Gemini API key.
+Requirements: Node 22.12+, a Neon database (the free tier is fine), and optionally a Gemini API key.
 
 ```bash
 npm run install:all
-cp server/.env.example server/.env      # fill in DATABASE_URL and JWT_SECRET (+ GEMINI_API_KEY)
+cp server/.env.example server/.env      # Windows PowerShell: Copy-Item server\.env.example server\.env
 npm --prefix server run migrate
 npm run dev:server                       # API on http://localhost:4000
 npm run dev:client                       # app on http://localhost:5173 (proxies /api)
 ```
+
+In `server/.env`, fill in `DATABASE_URL` and `JWT_SECRET`, and optionally `GEMINI_API_KEY` and `DATA_GOV_IN_API_KEY`. To generate a secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+**Troubleshooting**
+- `getaddrinfo ENOTFOUND …neon.tech`: your network's DNS refused to look up the database host (seen on some Jio/Reliance connections). Set your PC's DNS to `8.8.8.8` / `1.1.1.1` (with DNS over HTTPS if offered), run `ipconfig /flushdns`, and try again.
+- `"event":"server_failed"` with `"code":"EADDRINUSE"`: another program is already using port 4000. Close it (or the other terminal running the API) and start again.
+- The `sslmode` notice from `pg`: use `sslmode=verify-full` in `DATABASE_URL`, which keeps the same strict certificate checks.
 
 Tests and checks:
 
@@ -169,7 +184,7 @@ npm run lint
 
 ### 1. Neon (database)
 1. Create a project at [neon.tech](https://neon.tech).
-2. Copy the **pooled** connection string (the host contains `-pooler`). It already includes `sslmode=require`.
+2. Copy the **pooled** connection string (the host contains `-pooler`) and change `sslmode=require` to `sslmode=verify-full`.
 
 ### 2. Render (API)
 1. Push this repo to GitHub.
