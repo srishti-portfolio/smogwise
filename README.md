@@ -4,6 +4,8 @@
 
 Smogwise reads the live AQI for your district, then uses Google Gemini to suggest low-emission daily routines, indoor air-quality hacks and sustainable alternatives, tailored to your location and household. Every recommendation states its **direct impact**: how much exposure it cuts, or what emissions it avoids.
 
+**Live Link:** https://smogwise-rosy.vercel.app/
+
 | Layer | Tech | Host |
 | --- | --- | --- |
 | Web app | React 18 + Vite 8, React Router 7 | **Vercel** |
