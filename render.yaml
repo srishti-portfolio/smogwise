@@ -1,0 +1,32 @@
+# Render Blueprint — New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: smogwise-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --omit=dev
+    # Schema is idempotent, so applying it on every boot is safe.
+    startCommand: npm run migrate && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false # Neon pooled connection string
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false # e.g. https://smogwise.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: DATA_GOV_IN_API_KEY
+        sync: false # official CPCB AQI for India (data.gov.in)
+      - key: TRUST_PROXY
+        value: "1"

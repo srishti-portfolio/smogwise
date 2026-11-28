@@ -1,0 +1,15 @@
+{
+  "name": "smogwise",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GenAI assistant that helps families and communities navigate winter smog and urban air pollution.",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "lint": "npm --prefix server run lint && npm --prefix client run lint",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "coverage": "npm --prefix server run coverage && npm --prefix client run coverage",
+    "build": "npm --prefix client run build"
+  }
+}
